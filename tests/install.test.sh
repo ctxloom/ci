@@ -32,6 +32,15 @@ tar -czf "$rel/$archive" -C "$work/stage" demo
 other="demo-0.1.0+abc1234-plan9-mips.tar.gz"
 cp "$rel/$archive" "$rel/$other"
 echo debug > "$rel/demo-0.1.0+abc1234-$os-$arch.debug"
+# A second flavour beside it, as a release built with `flavours: [plain, purge]`
+# lays it out: `demo-purge-<stamp>-<os>-<arch>` holding `demo-purge`. Every case
+# below runs with it in the release (plain must still be the one picked).
+mkdir -p "$work/stage-purge"
+printf '#!/bin/sh\necho "demo-purge $*"\n' > "$work/stage-purge/demo-purge"
+chmod 0755 "$work/stage-purge/demo-purge"
+tar -czf "$rel/demo-purge-0.1.0+abc1234-$os-$arch.tar.gz" -C "$work/stage-purge" demo-purge
+cp "$rel/demo-purge-0.1.0+abc1234-$os-$arch.tar.gz" "$rel/demo-purge-0.1.0+abc1234-plan9-mips.tar.gz"
+echo debug > "$rel/demo-purge-0.1.0+abc1234-$os-$arch.debug"
 (cd "$rel" && for f in demo-*; do echo "$(sum "$f")  $f"; done) > "$rel/SHA256SUMS"
 
 if [ "${INSTALL_TEST_HTTP:-}" = 1 ]; then
@@ -59,6 +68,19 @@ run "$home" --repo ctxloom/demo --bin demo
 [ -x "$home/.local/bin/demo" ] || fail install "no executable wrapper"
 [ "$(HOME=$home "$home/.local/bin/demo" hi)" = "demo hi" ] || fail install "the wrapper does not run the binary"
 echo "ok install"
+
+# The release holds `demo-purge-*` archives beside the plain ones: the plain
+# `--bin demo` took the plain one (no "2 archives" refusal, the plain program),
+# and the other flavour is installed by naming it.
+grep -q 'demo-purge-0.1.0' "$rel/SHA256SUMS" || fail flavours "the fixture release has no purge archive"
+[ ! -e "$home/.local/lib/demo/demo-purge" ] || fail flavours "the plain install holds the purge binary"
+home2=$work/home-purge
+mkdir -p "$home2"
+run "$home2" --repo ctxloom/demo --bin demo-purge
+[ "$rc" -eq 0 ] || fail flavours "demo-purge: exit $rc: $out"
+[ "$(HOME=$home2 "$home2/.local/bin/demo-purge" hi)" = "demo-purge hi" ] || fail flavours "--bin demo-purge did not install the purge binary"
+[ ! -e "$home2/.local/lib/demo/demo" ] || fail flavours "--bin demo-purge installed the plain one"
+echo "ok plain asset chosen beside a purge flavour; the flavour by its own name"
 
 # shellcheck disable=SC2016 # expanded by the wrapper, not here
 INSTALL_WRAPPER_ENV='DEMO_HOME=$HOME/.demo-rs' run "$home" --repo ctxloom/demo --bin demo

@@ -15,6 +15,12 @@ Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $work 'sta
 $archive = 'demo-0.1.0+abc1234-windows-x86_64.zip'
 Compress-Archive -Path (Join-Path $work 'stage\demo.exe') -DestinationPath (Join-Path $rel $archive)
 Copy-Item (Join-Path $rel $archive) (Join-Path $rel 'demo-0.1.0+abc1234-linux-x86_64.tar.gz')
+# A second flavour beside it, as a release built with `flavours: [plain, purge]`
+# lays it out: `demo-purge-<stamp>-windows-x86_64.zip` holding `demo-purge.exe`.
+# Every case below runs with it in the release (plain must still be the one picked).
+New-Item -ItemType Directory -Force -Path (Join-Path $work 'stage-purge') | Out-Null
+Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $work 'stage-purge\demo-purge.exe')
+Compress-Archive -Path (Join-Path $work 'stage-purge\demo-purge.exe') -DestinationPath (Join-Path $rel 'demo-purge-0.1.0+abc1234-windows-x86_64.zip')
 function Write-Sums {
     $lines = Get-ChildItem -LiteralPath $rel -Filter 'demo-*' | ForEach-Object {
         '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name
@@ -55,6 +61,16 @@ try {
     $reg.Close()
     if (@($userPath -split ';' | Where-Object { $_ -ieq $dir }).Count -ne 1) { throw "install: $dir is not on the user's Path once: $userPath" }
     'ok install'
+
+    # The release holds `demo-purge-*` beside the plain archive: plain was taken
+    # (no "2 archives" refusal), and the other flavour is installed by its name.
+    if (Test-Path -LiteralPath (Join-Path $dir 'demo-purge.exe')) { throw 'flavours: the plain install holds the purge exe' }
+    $purgeData = Join-Path $work 'appdata-purge'
+    $r = Invoke-Installer $purgeData @('-Repo', 'ctxloom/demo', '-Bin', 'demo-purge')
+    if ($r.Code -ne 0) { throw "flavours: demo-purge: exit $($r.Code): $($r.Out)" }
+    if (-not (Test-Path -LiteralPath (Join-Path $purgeData 'Programs\demo-purge\demo-purge.exe'))) { throw 'flavours: no demo-purge.exe' }
+    if (Test-Path -LiteralPath (Join-Path $purgeData 'Programs\demo-purge\demo.exe')) { throw 'flavours: -Bin demo-purge installed the plain one' }
+    'ok plain asset chosen beside a purge flavour; the flavour by its own name'
 
     $r = Invoke-Installer $appData @('-Repo', 'ctxloom/demo', '-Bin', 'demo')
     if ($r.Code -ne 0) { throw "reinstall: exit $($r.Code): $($r.Out)" }

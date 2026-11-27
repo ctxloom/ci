@@ -33,6 +33,17 @@ jobs:
       bin: ctxloom
 ```
 
+Flavours: `flavours: '["plain","purge"]'` on `binaries.yml` (and the same on
+`release.yml`, which checks each flavour made files) builds every target once
+per flavour. `plain` is today's name, `<bin>-<stamp>-<os>-<arch>`; any other is
+`<bin>-<flavour>-<stamp>-<os>-<arch>` holding `<bin>-<flavour>`. The job's
+environment carries `CI_FLAVOUR=<flavour>`: the caller's recipes read it and
+build with `--features <flavour>`.
+The installers take the plain archive when a release carries flavours beside
+it (what follows `<bin>-` must be the stamp, `v?<digit>...`, so `<bin>-purge-...`
+is no plain archive); a flavour is installed by its own name, `--bin <bin>-purge`
+(`-Bin` on Windows).
+
 Install a release (once one is published):
 
 ```sh

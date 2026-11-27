@@ -5,6 +5,16 @@
 # on Windows) and the debug files are the run's artifacts, each uploaded
 # as-is. On a tag, the tag must be `v` + the caller's VERSION file first.
 #
+# Flavours: `flavours` is a JSON list of build flavours, default `["plain"]`.
+# Every target is built once per flavour. `plain` is the build as ever: the
+# artifacts are `<bin>-<stamp>-<os>-<arch>`. Any other flavour, say `purge`,
+# is `<bin>-<flavour>-<stamp>-<os>-<arch>` holding `<bin>-<flavour>`: the
+# package action is told that bin, and the job's environment carries
+# `CI_FLAVOUR=<flavour>`, which the CALLER's recipes read to build with
+# `--features <flavour>` (this workflow knows no cargo feature; the recipes
+# are the caller's, as ever). With the default the environment holds no
+# CI_FLAVOUR beyond `plain`, so a caller that ignores it is unchanged.
+#
 # Both macOS targets are built on one macos-15 (arm64) runner: x86_64 is
 # cross-compiled (the x86_64-apple-darwin target added) and run by the
 # recipes under Rosetta.
@@ -31,6 +41,14 @@ on:
             {"os": "macos", "arch": "arm64", "runner": "macos-15", "target": ""},
             {"os": "macos", "arch": "x86_64", "runner": "macos-15", "target": "x86_64-apple-darwin"}
           ]
+      flavours:
+        description: >
+          The build flavours, a JSON list of names (lower case, digits, `-`).
+          `plain` is the unflavoured build; every other name is built with
+          CI_FLAVOUR=<name> in the recipes' environment and archived as
+          `<bin>-<name>-<stamp>-<os>-<arch>`.
+        type: string
+        default: '["plain"]'
       profile:
         description: The cargo profile (both recipes' argument).
         type: string
@@ -67,13 +85,34 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Targets by flavours
+        id: matrix
+        env:
+          TARGETS: ${{ inputs.targets }}
+          FLAVOURS: ${{ inputs.flavours }}
+        run: |
+          set -euo pipefail
+          jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and test("^[a-z][a-z0-9-]*$")) and (unique | length) == length' \
+            <<< "$FLAVOURS" > /dev/null || { echo "::error::flavours must be a JSON list of distinct names ([a-z][a-z0-9-]*): $FLAVOURS"; exit 1; }
+          matrix=$(jq -cn --argjson t "$TARGETS" --argjson f "$FLAVOURS" '[ $t[] as $x | $f[] as $fl | $x + {flavour: $fl} ]')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   binary:
-    name: binary (${{ matrix.os }}-${{ matrix.arch }})
+    name: binary (${{ matrix.os }}-${{ matrix.arch }}${{ matrix.flavour != 'plain' && format('-{0}', matrix.flavour) || '' }})
+    needs: plan
     runs-on: ${{ matrix.runner }}
+    env:
+      CI_FLAVOUR: ${{ matrix.flavour }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.targets) }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     defaults:
       run:
         shell: bash
@@ -99,7 +138,7 @@ jobs:
         with:
           tools: ${{ inputs.tools }}
           targets: ${{ matrix.target }}
-          cache-key: binary-${{ inputs.profile }}-${{ matrix.os }}-${{ matrix.arch }}
+          cache-key: binary-${{ inputs.profile }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.flavour != 'plain' && format('-{0}', matrix.flavour) || '' }}
       - if: inputs.protoc-version != ''
         uses: ctxloom/ci/.github/actions/setup-protoc@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
         with:
@@ -110,7 +149,7 @@ jobs:
           version: ${{ inputs.versionator-version }}
       - uses: ctxloom/ci/.github/actions/package-binary@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
         with:
-          bin: ${{ inputs.bin }}
+          bin: ${{ matrix.flavour == 'plain' && inputs.bin || format('{0}-{1}', inputs.bin, matrix.flavour) }}
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
           target: ${{ matrix.target }}
@@ -120,4 +159,4 @@ jobs:
       - if: failure()
         uses: ctxloom/ci/.github/actions/gate-logs@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
         with:
-          name: binary-${{ matrix.os }}-${{ matrix.arch }}
+          name: binary-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.flavour != 'plain' && format('-{0}', matrix.flavour) || '' }}
