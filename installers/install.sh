@@ -5,7 +5,8 @@
 #   sh install.sh [--repo <owner/name>] [--bin <name>] [--version <tag>|latest]
 #
 # It picks the release's archive for this OS and arch
-# (`<bin>-<stamp>-<os>-<arch>.tar.gz`, os linux|macos, arch x86_64|arm64)
+# (`<bin>-<stamp>-<os>-<arch>.tar.gz`, os linux|macos, arch x86_64|arm64;
+# another flavour's `<bin>-<flavour>-<stamp>-...` is never taken for it)
 # from the release's SHA256SUMS, downloads it, and verifies it against that
 # file with sha256sum, else `shasum -a 256`; with neither it REFUSES, never
 # skips. It installs the binary as ~/.local/lib/<bin>/<bin> (beside it, then
@@ -99,11 +100,16 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 
 fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || fail "could not download $base/SHA256SUMS"
-# `<64 hex>  <file>` (or `*<file>`, binary mode), the archive for here.
+# `<64 hex>  <file>` (or `*<file>`, binary mode), the archive for here. What
+# follows `<bin>-` is the stamp (`v1.2.3-abc`, or `1.2.3`: a digit, after an
+# optional `v`), so a release that carries another flavour's archives beside
+# this one's (`<bin>-purge-<stamp>-...`) leaves them out: that flavour is
+# installed by naming it, `--bin <bin>-purge`.
 matches=$(awk -v bin="$bin" -v tail="-$os-$arch.tar.gz" '
     { f = $2; sub(/^\*/, "", f) }
     length($1) == 64 && index(f, bin "-") == 1 && length(f) > length(tail) &&
-        substr(f, length(f) - length(tail) + 1) == tail { print $1, f }' "$work/SHA256SUMS")
+        substr(f, length(f) - length(tail) + 1) == tail &&
+        substr(f, length(bin) + 2) ~ /^v?[0-9]/ { print $1, f }' "$work/SHA256SUMS")
 count=$(printf '%s' "$matches" | grep -c . || true)
 [ "$count" -eq 1 ] || fail "SHA256SUMS lists $count archives for $bin on $os-$arch, not one"
 want=${matches%% *}

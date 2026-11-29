@@ -71,7 +71,7 @@ try {
     try { Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums }
     catch { Fail "could not download $base/SHA256SUMS: $($_.Exception.Message)" }
 
-    $pattern = '^([0-9a-fA-F]{64}) [ *](' + [Regex]::Escape($Bin) + '-\S+-' + [Regex]::Escape($platform) + '\.zip)$'
+    $pattern = '^([0-9a-fA-F]{64}) [ *](' + [Regex]::Escape($Bin) + '-v?[0-9]\S*-' + [Regex]::Escape($platform) + '\.zip)$'
     $found = @(Get-Content -LiteralPath $sums | ForEach-Object { $_.TrimEnd("`r") } |
         Where-Object { $_ -match $pattern } | ForEach-Object { $null = $_ -match $pattern; , @($Matches[1], $Matches[2]) })
     if ($found.Count -ne 1) { Fail "SHA256SUMS lists $($found.Count) archives for $Bin on $platform, not one" }
