@@ -10,7 +10,9 @@ angzarr-platform's crates.
 ## Layout
 
 - `.github/actions/<name>/action.yml`: composite actions. setup-rust,
-  setup-protoc, setup-versionator, setup-ltk, gate-logs, package-binary.
+  setup-protoc, setup-versionator, setup-ltk, setup-cherenkov (cargo-installed at a
+  pinned commit, cached by it; checks gdb 14 or later; callers run setup-rust
+  and setup-protoc first), gate-logs, package-binary.
 - `.github/workflows/binaries.yml`, `release.yml`: reusable (`workflow_call`).
 - `.github/workflows/ci.yml`: this repository's own CI (actionlint,
   shellcheck, the pin check, and self-tests that run the actions from `./`

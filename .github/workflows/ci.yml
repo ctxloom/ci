@@ -54,9 +54,12 @@ jobs:
       - uses: ./.github/actions/setup-versionator
       - uses: ./.github/actions/setup-protoc
       - uses: ./.github/actions/setup-ltk
+      - uses: ./.github/actions/setup-cherenkov
       - name: The tools are on PATH
         run: |
-          command -v versionator protoc ltk
+          command -v versionator protoc ltk cherenkov
+          cherenkov --version
+          gdb --version | head -n 1
           protoc --version | grep -qx 'libprotoc 3.21.12'
           versionator --help > /dev/null
           ltk --version

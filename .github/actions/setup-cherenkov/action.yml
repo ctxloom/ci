@@ -1,0 +1,65 @@
+name: setup-cherenkov
+description: >
+  Cherenkov (the mutation tester that replaces cargo-mutants), built with
+  `cargo install --locked --git` at a pinned commit and cached by that
+  commit: cargo is run ONLY on a cache miss. Also makes sure gdb 14 or later
+  is there (apt on a Linux runner without it; a refusal naming the version
+  otherwise). Linux x86-64 only, as Cherenkov is. Needs cargo and protoc on
+  PATH on a cache miss (run setup-rust and setup-protoc first).
+inputs:
+  rev:
+    description: The full commit of the Cherenkov repository to install.
+    default: 8e9fb5a1e469ea1f27cd8fd51359a65836765954
+  repo:
+    description: The Cherenkov repository's https URL (public).
+    default: https://github.com/benjaminabbitt/cherenkov
+runs:
+  using: composite
+  steps:
+    - name: Cherenkov's place
+      id: place
+      shell: bash
+      env:
+        REV: ${{ inputs.rev }}
+      run: |
+        set -euo pipefail
+        [[ "$REV" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::setup-cherenkov's rev must be a full commit, not '$REV'"; exit 1; }
+        [ "$RUNNER_OS-$RUNNER_ARCH" = Linux-X64 ] || { echo "::error::Cherenkov runs on Linux x86-64 only, not $RUNNER_OS-$RUNNER_ARCH"; exit 1; }
+        echo "dir=$RUNNER_TOOL_CACHE/cherenkov/$REV" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.place.outputs.dir }}
+        key: cherenkov-${{ runner.os }}-${{ runner.arch }}-${{ inputs.rev }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: cargo install cherenkov (a cache miss)
+      shell: bash
+      env:
+        REPO: ${{ inputs.repo }}
+        REV: ${{ inputs.rev }}
+        DIR: ${{ steps.place.outputs.dir }}
+      run: |
+        set -euo pipefail
+        command -v protoc >/dev/null || { echo "::error::protoc is not on PATH: run setup-protoc before setup-cherenkov"; exit 1; }
+        cargo install --locked --git "$REPO" --rev "$REV" --root "$DIR" cherenkov
+    - name: gdb 14 or later
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v gdb >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdb
+        fi
+        v=$(gdb --version | sed -n '1s/.* \([0-9][0-9]*\)\.[0-9.]*.*$/\1/p')
+        [ -n "$v" ] || { echo "::error::cannot read gdb's version from: $(gdb --version | head -n 1)"; exit 1; }
+        [ "$v" -ge 14 ] || { echo "::error::Cherenkov needs gdb 14 or later; this runner has gdb $v ($(gdb --version | head -n 1))"; exit 1; }
+        echo "gdb $v"
+    - name: Cherenkov on PATH
+      shell: bash
+      env:
+        DIR: ${{ steps.place.outputs.dir }}
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        echo "$DIR/bin" >> "$GITHUB_PATH"
+        echo "cherenkov from ${HIT:+the cache}${HIT:-cargo install}: $("$DIR/bin/cherenkov" --version)"
