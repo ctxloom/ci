@@ -142,20 +142,20 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME is not $VERSION_FILE's v$version"
             exit 1
           fi
-      - uses: ctxloom/ci/.github/actions/setup-rust@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
+      - uses: ctxloom/ci/.github/actions/setup-rust@ba52f8f2308a064c587f9b8b781de5f3bfdd8851 # main 2026-12-11
         with:
           tools: ${{ inputs.tools }}
           targets: ${{ matrix.target }}
           cache-key: binary-${{ inputs.profile }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.flavour != 'plain' && format('-{0}', matrix.flavour) || '' }}
       - if: inputs.protoc-version != ''
-        uses: ctxloom/ci/.github/actions/setup-protoc@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
+        uses: ctxloom/ci/.github/actions/setup-protoc@ba52f8f2308a064c587f9b8b781de5f3bfdd8851 # main 2026-12-11
         with:
           version: ${{ inputs.protoc-version }}
       - if: inputs.versionator-version != ''
-        uses: ctxloom/ci/.github/actions/setup-versionator@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
+        uses: ctxloom/ci/.github/actions/setup-versionator@ba52f8f2308a064c587f9b8b781de5f3bfdd8851 # main 2026-12-11
         with:
           version: ${{ inputs.versionator-version }}
-      - uses: ctxloom/ci/.github/actions/package-binary@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
+      - uses: ctxloom/ci/.github/actions/package-binary@ba52f8f2308a064c587f9b8b781de5f3bfdd8851 # main 2026-12-11
         with:
           bin: ${{ matrix.flavour == 'plain' && inputs.bin || format('{0}-{1}', inputs.bin, matrix.flavour) }}
           os: ${{ matrix.os }}
@@ -166,6 +166,6 @@ jobs:
           package-recipe: ${{ inputs.package-recipe }}
           nats-pin: ${{ inputs.nats-pin }}
       - if: failure()
-        uses: ctxloom/ci/.github/actions/gate-logs@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
+        uses: ctxloom/ci/.github/actions/gate-logs@ba52f8f2308a064c587f9b8b781de5f3bfdd8851 # main 2026-12-11
         with:
           name: binary-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.flavour != 'plain' && format('-{0}', matrix.flavour) || '' }}
