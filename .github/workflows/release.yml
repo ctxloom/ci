@@ -3,7 +3,8 @@
 # same run. `checksums` downloads the run's `<bin>-*` artifacts (the archives
 # and debug files binaries.yml uploaded), adds this repository's installers
 # with their defaults set for the caller (install.sh, install.ps1), writes
-# SHA256SUMS over all of them and uploads them as the artifact
+# SHA256SUMS over all of them (with `nats-server`, after proving each archive
+# holds nats-server and its two notice files) and uploads them as the artifact
 # `release-files`. `release`, on a `v*` tag whose name is `v` + the caller's
 # VERSION, creates the GitHub release with every file attached; it is the one
 # job that may write the repository (`contents: write`, which the caller's
@@ -41,6 +42,13 @@ on:
           files are released.
         type: string
         default: '["plain"]'
+      nats-server:
+        description: >
+          The binaries were built with `nats-pin`: every archive must hold
+          nats-server (nats-server.exe in a zip), nats-server.LICENSE and
+          nats-server.NOTICES, or the release fails before SHA256SUMS.
+        type: boolean
+        default: false
       expected-files:
         description: How many `<bin>-*` files binaries.yml must have made (0 checks none).
         type: number
@@ -91,6 +99,7 @@ jobs:
           WRAPPER_ENV: ${{ inputs.wrapper-env }}
           EXPECTED: ${{ inputs.expected-files }}
           FLAVOURS: ${{ inputs.flavours }}
+          NATS: ${{ inputs.nats-server }}
         run: |
           set -euo pipefail
           cd dist
@@ -111,6 +120,9 @@ jobs:
             fi
             [ "$n" -gt 0 ] || { echo "::error::no files of the $flavour flavour"; exit 1; }
           done
+          if [ "$NATS" = true ]; then
+            ../ci/scripts/check-nats-archives.sh . "$BIN"
+          fi
           version=latest
           [ "$IS_TAG" = true ] && version=$TAG
           for v in "$REPO" "$BIN" "$version" "$WRAPPER_ENV"; do

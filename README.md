@@ -44,6 +44,17 @@ it (what follows `<bin>-` must be the stamp, `v?<digit>...`, so `<bin>-purge-...
 is no plain archive); a flavour is installed by its own name, `--bin <bin>-purge`
 (`-Bin` on Windows).
 
+nats-server: `nats-pin: <path>` on `binaries.yml` (and `nats-server: true` on
+`release.yml`) puts the caller's pinned nats-server in every archive beside the
+binary, with `nats-server.LICENSE` and `nats-server.NOTICES` from the pin's
+directory. The pin file is the caller's own (ctxloom's `nats-server.pin`), read
+in place, so this repository holds none of its values; `scripts/fetch-nats-server.sh`
+checks the upstream archive's and the binary's sha256 against it before
+anything is packed, and `scripts/check-nats-archives.sh` fails the release when
+an archive lacks nats-server or either notice. The installers place them beside
+the binary (`~/.local/lib/<bin>/` on unix, the install directory on Windows)
+and refuse an archive with nats-server but without its notices.
+
 Install a release (once one is published):
 
 ```sh

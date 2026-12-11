@@ -7,7 +7,7 @@ description: >
   per line, the binary first, then at most one debug file. The binary is
   archived as `<name>.tar.gz` on unix (tar keeps the exec bit, which
   upload-artifact's zip would drop) or `<name>.zip` on Windows, holding
-  `<bin>` (`<bin>.exe`); the archive and the debug file are each uploaded
+  `<bin>` (`<bin>.exe`), and the caller's nats-server when `nats-pin` is set; the archive and the debug file are each uploaded
   as-is (`archive: false`), the file's name being the artifact's.
 inputs:
   bin:
@@ -39,6 +39,14 @@ inputs:
   version-filter:
     description: The jq filter that reads the stamp from that JSON.
     default: .version
+  nats-pin:
+    description: >
+      The caller's nats-server pin file (read in place, its path relative to the
+      caller's checkout); empty packs no nats-server. The archive then holds
+      `nats-server` (`nats-server.exe`) beside the binary, fetched and checked
+      against the pin's sha256 rows (scripts/fetch-nats-server.sh), with
+      `nats-server.LICENSE` and `nats-server.NOTICES` from the pin's directory.
+    default: ""
 outputs:
   name:
     description: "`<bin>-<stamp>-<os>-<arch>`"
@@ -73,6 +81,8 @@ runs:
         PACKAGE_RECIPE: ${{ inputs.package-recipe }}
         VERSION_ARGS: ${{ inputs.version-args }}
         VERSION_FILTER: ${{ inputs.version-filter }}
+        NATS_PIN: ${{ inputs.nats-pin }}
+        FETCH_NATS: ${{ github.action_path }}/../../../scripts/fetch-nats-server.sh
       run: |
         set -euo pipefail
         [ -n "$TARGET" ] && export CARGO_BUILD_TARGET="$TARGET"
@@ -91,16 +101,21 @@ runs:
         [ "$lines" -eq 2 ] && debug=dist/$(basename "$(sed -n 2p "$RUNNER_TEMP/packaged")")
         stage="$RUNNER_TEMP/stage-$name"
         rm -rf "$stage"; mkdir -p "$stage"
+        # nats-server fails the job before any archive exists when its sha256
+        # does not match the caller's pin.
+        if [ -n "$NATS_PIN" ]; then
+          bash "$FETCH_NATS" "$NATS_PIN" "$OS" "$ARCH" "$stage"
+        fi
         if [ "$OS" = windows ]; then
           cp "$packed" "$stage/$BIN.exe"
           archive="dist/$name.zip"
-          (cd "$stage" && 7z a -tzip -bso0 "$OLDPWD/$archive" "$BIN.exe")
+          (cd "$stage" && 7z a -tzip -bso0 "$OLDPWD/$archive" ./*)
         else
           cp "$packed" "$stage/$BIN"
           chmod 0755 "$stage/$BIN"
           archive="dist/$name.tar.gz"
           # macOS tar would add AppleDouble files for extended attributes.
-          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage" "$BIN"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage" .
           tar -tvzf "$archive"
         fi
         rm -f "$packed"

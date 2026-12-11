@@ -77,6 +77,14 @@ on:
         description: The file a `v*` tag must match (`v` + its content).
         type: string
         default: VERSION
+      nats-pin:
+        description: >
+          The caller's nats-server pin file (a path in its checkout). Every
+          archive then carries the pinned nats-server and its licence and
+          notices beside the binary; the pin is read in place and its sha256
+          rows checked before packing. Empty: none.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -156,6 +164,7 @@ jobs:
           profile: ${{ inputs.profile }}
           build-recipe: ${{ inputs.build-recipe }}
           package-recipe: ${{ inputs.package-recipe }}
+          nats-pin: ${{ inputs.nats-pin }}
       - if: failure()
         uses: ctxloom/ci/.github/actions/gate-logs@15bc2be88dc5fdc7910f6c0f0db4f167b1421d4e # main 2026-11-12
         with:

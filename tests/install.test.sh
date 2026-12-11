@@ -41,7 +41,23 @@ chmod 0755 "$work/stage-purge/demo-purge"
 tar -czf "$rel/demo-purge-0.1.0+abc1234-$os-$arch.tar.gz" -C "$work/stage-purge" demo-purge
 cp "$rel/demo-purge-0.1.0+abc1234-$os-$arch.tar.gz" "$rel/demo-purge-0.1.0+abc1234-plan9-mips.tar.gz"
 echo debug > "$rel/demo-purge-0.1.0+abc1234-$os-$arch.debug"
-(cd "$rel" && for f in demo-*; do echo "$(sum "$f")  $f"; done) > "$rel/SHA256SUMS"
+# A release built with the nats-server pin: `natsdemo` archives hold nats-server
+# beside the binary with its licence and notices; `nonotice` holds nats-server
+# without them.
+for b in natsdemo nonotice; do
+    mkdir -p "$work/stage-$b"
+    printf '#!/bin/sh\necho "%s $*"\n' "$b" > "$work/stage-$b/$b"
+    printf '#!/bin/sh\necho "nats-server from %s"\n' "$b" > "$work/stage-$b/nats-server"
+    chmod 0755 "$work/stage-$b/$b" "$work/stage-$b/nats-server"
+done
+printf 'the licence\n' > "$work/stage-natsdemo/nats-server.LICENSE"
+printf 'the notices\n' > "$work/stage-natsdemo/nats-server.NOTICES"
+printf 'the licence\n' > "$work/stage-nonotice/nats-server.LICENSE"
+: > "$work/stage-nonotice/nats-server.NOTICES"
+for b in natsdemo nonotice; do
+    tar -czf "$rel/$b-0.1.0+abc1234-$os-$arch.tar.gz" -C "$work/stage-$b" .
+done
+(cd "$rel" && for f in demo-* natsdemo-* nonotice-*; do echo "$(sum "$f")  $f"; done) > "$rel/SHA256SUMS"
 
 if [ "${INSTALL_TEST_HTTP:-}" = 1 ]; then
     port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
@@ -89,6 +105,32 @@ INSTALL_WRAPPER_ENV='DEMO_HOME=$HOME/.demo-rs' run "$home" --repo ctxloom/demo -
 grep -qx 'export DEMO_HOME="$HOME/.demo-rs"' "$home/.local/bin/demo" || fail reinstall "the wrapper lacks its variable: $(cat "$home/.local/bin/demo")"
 [ "$(ls "$home/.local/lib/demo")" = demo ] || fail reinstall "left files beside the binary: $(ls "$home/.local/lib/demo")"
 echo "ok reinstall with a wrapper variable"
+
+# An archive carrying nats-server has it placed beside the binary with its
+# licence and notices, and a reinstall replaces them.
+home=$work/home-nats
+mkdir -p "$home"
+run "$home" --repo ctxloom/demo --bin natsdemo
+[ "$rc" -eq 0 ] || fail nats "exit $rc: $out"
+lib=$home/.local/lib/natsdemo
+[ -x "$lib/nats-server" ] || fail nats "no executable $lib/nats-server"
+[ "$("$lib/nats-server")" = "nats-server from natsdemo" ] || fail nats "the wrong nats-server"
+[ "$(cat "$lib/nats-server.LICENSE")" = "the licence" ] || fail nats "no nats-server.LICENSE"
+[ "$(cat "$lib/nats-server.NOTICES")" = "the notices" ] || fail nats "no nats-server.NOTICES"
+[ "$(ls "$lib" | wc -l | tr -d ' ')" = 4 ] || fail nats "unexpected files: $(ls "$lib")"
+run "$home" --repo ctxloom/demo --bin natsdemo
+[ "$rc" -eq 0 ] || fail nats-reinstall "exit $rc: $out"
+[ "$(ls "$lib" | wc -l | tr -d ' ')" = 4 ] || fail nats-reinstall "left files: $(ls "$lib")"
+echo "ok nats-server, its licence and notices placed beside the binary"
+
+# nats-server without its notices: refused, nothing installed.
+home=$work/home-nonotice
+mkdir -p "$home"
+run "$home" --repo ctxloom/demo --bin nonotice
+[ "$rc" -ne 0 ] || fail nats-no-notices "installed: $out"
+grep -q "nats-server.NOTICES" <<< "$out" || fail nats-no-notices "no message: $out"
+[ ! -e "$home/.local/lib/nonotice" ] || fail nats-no-notices "installed something"
+echo "ok nats-server without its notices refused"
 
 # A tampered archive is refused and installs nothing.
 home=$work/home2

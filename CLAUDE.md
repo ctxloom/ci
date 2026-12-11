@@ -59,7 +59,7 @@ release.yml's `ci-ref`), and let the caller's CI prove it.
 ## Working rules
 
 - Lint before pushing: `actionlint` (1.7.12) and `shellcheck` over the
-  scripts; run `tests/install.test.sh` locally.
+  scripts; run `tests/install.test.sh` and `tests/nats.test.sh` locally.
 - A composite action's steps that must run after a failure say
   `if: always()` themselves; the caller decides with its own `if:`.
 - Keep the actions generic: anything one repository alone needs is its input

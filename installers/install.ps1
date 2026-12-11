@@ -9,7 +9,11 @@
 # on a mismatch. It installs `<bin>.exe` in %LOCALAPPDATA%\Programs\<bin> (the
 # old one renamed aside first, so a running copy keeps its file), clears the
 # Mark-of-the-Web from the archive and the installed exe (Unblock-File), and
-# adds the directory to the user's Path (HKCU\Environment), once.
+# adds the directory to the user's Path (HKCU\Environment), once. An archive
+# that carries nats-server.exe (a release built with the nats-server pin) has
+# it installed beside the exe with nats-server.LICENSE and nats-server.NOTICES
+# (Apache-2.0 section 4); one without its two notice files is refused, installing
+# nothing.
 #
 # Environment (the parameters override these): INSTALL_REPO, INSTALL_BIN,
 # INSTALL_VERSION, INSTALL_BASE_URL (where SHA256SUMS and the archives are;
@@ -91,6 +95,17 @@ try {
     Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
     $exe = Join-Path $unpacked "$Bin.exe"
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "$name holds no $Bin.exe" }
+    # A nats-server in the archive travels with its licence and notices.
+    $natsExe = Join-Path $unpacked 'nats-server.exe'
+    $haveNats = Test-Path -LiteralPath $natsExe -PathType Leaf
+    if ($haveNats) {
+        foreach ($notice in 'LICENSE', 'NOTICES') {
+            $file = Join-Path $unpacked "nats-server.$notice"
+            if (-not ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Item -LiteralPath $file).Length -gt 0)) {
+                Fail "$name holds nats-server.exe but no nats-server.${notice}: nothing is installed"
+            }
+        }
+    }
 
     $dir = Join-Path $env:LOCALAPPDATA (Join-Path 'Programs' $Bin)
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -102,6 +117,20 @@ try {
     Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
     Unblock-File -LiteralPath $program
     Say "installed $program"
+    if ($haveNats) {
+        # The notices first, so a nats-server is never installed without them.
+        foreach ($notice in 'LICENSE', 'NOTICES') {
+            Copy-Item -LiteralPath (Join-Path $unpacked "nats-server.$notice") -Destination (Join-Path $dir "nats-server.$notice") -Force
+        }
+        $natsProgram = Join-Path $dir 'nats-server.exe'
+        $natsOld = "$natsProgram.old"
+        Remove-Item -LiteralPath $natsOld -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $natsProgram) { Move-Item -LiteralPath $natsProgram -Destination $natsOld -Force }
+        Copy-Item -LiteralPath $natsExe -Destination $natsProgram
+        Remove-Item -LiteralPath $natsOld -Force -ErrorAction SilentlyContinue
+        Unblock-File -LiteralPath $natsProgram
+        Say "installed $natsProgram (with nats-server.LICENSE, nats-server.NOTICES)"
+    }
 
     # The user's Path as the registry holds it (unexpanded), added to once.
     $key = 'HKCU:\Environment'
