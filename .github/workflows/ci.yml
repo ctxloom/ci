@@ -36,7 +36,7 @@ jobs:
         run: |
           shellcheck --version | head -n 2
           shellcheck -s sh installers/install.sh
-          shellcheck tests/install.test.sh
+          shellcheck tests/install.test.sh tests/ltk.test.sh
       - name: Every inner action is pinned by a full commit
         run: |
           # `uses: owner/repo[/path]@<40 hex> # <release>`, or this repository's own `./`.
@@ -62,7 +62,8 @@ jobs:
           gdb --version | head -n 1
           protoc --version | grep -qx 'libprotoc 3.21.12'
           versionator --help > /dev/null
-          ltk --version
+      - name: ltk is the Rust port (version, `locks check`, schema_version 1)
+        run: tests/ltk.test.sh
       - name: install.sh against a fixture (file:// and http://)
         run: |
           tests/install.test.sh

@@ -10,9 +10,11 @@ angzarr-platform's crates.
 ## Layout
 
 - `.github/actions/<name>/action.yml`: composite actions. setup-rust,
-  setup-protoc, setup-versionator, setup-ltk, setup-cherenkov (cargo-installed at a
-  pinned commit, cached by it; checks gdb 14 or later; callers run setup-rust
-  and setup-protoc first), gate-logs, package-binary.
+  setup-protoc, setup-versionator, setup-ltk (the Rust ltk, cargo-installed at a pinned
+  commit with its own toolchain, cached by it; reads schema_version 1 configs,
+  not the Go ltk's `llm-tool-killer.yaml` names), setup-cherenkov
+  (cargo-installed at a pinned commit, cached by it; checks gdb 14 or later;
+  callers run setup-rust and setup-protoc first), gate-logs, package-binary.
 - `.github/workflows/binaries.yml`, `release.yml`: reusable (`workflow_call`).
 - `.github/workflows/ci.yml`: this repository's own CI (actionlint,
   shellcheck, the pin check, and self-tests that run the actions from `./`
@@ -21,7 +23,7 @@ angzarr-platform's crates.
   and binary (flags or `INSTALL_*`); the release workflow bakes the caller's
   defaults into the `DEFAULT_*` / `$Default*` lines. Never edit those lines'
   shape without the release workflow's sed.
-- `tests/`: `install.test.sh` (file:// or, with `INSTALL_TEST_HTTP=1`,
+- `tests/`: `ltk.test.sh` (the installed ltk is the Rust port), `install.test.sh` (file:// or, with `INSTALL_TEST_HTTP=1`,
   http://) and `install.test.ps1` (http://; it writes HKCU, runner only).
 
 ## Pinning rule

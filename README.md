@@ -9,7 +9,7 @@ the installers a release attaches.
 | `.github/actions/setup-rust` | the caller's rust-toolchain.toml, extra targets, pinned tools (taiki-e/install-action), rust-cache saved on main only |
 | `.github/actions/setup-protoc` | protoc by version, checked against a pinned sha256 per OS and arch |
 | `.github/actions/setup-versionator` | versionator's release binary, checked against a pinned sha256 and its checksums.txt (no Go) |
-| `.github/actions/setup-ltk` | ltk go-installed at a pinned commit and cached; Go only on a cache miss |
+| `.github/actions/setup-ltk` | ltk (the Rust port) cargo-installed at a pinned commit and cached by it; the toolchain and cargo only on a cache miss |
 | `.github/actions/gate-logs` | print and upload `target/logs` (call with `if: failure()`) |
 | `.github/actions/package-binary` | the caller's `just release-binary` / `release-package`, archived (tar.gz on unix, zip on Windows) and uploaded as-is |
 | `.github/workflows/binaries.yml` | reusable: one package-binary job per target (linux-x86_64, windows-x86_64, macos-arm64, macos-x86_64 cross-built on macos-15) |

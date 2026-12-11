@@ -1,15 +1,23 @@
 name: setup-ltk
 description: >
-  ltk (the Go ctxloom's `cmd/ltk`), go-installed at a pinned commit and cached
-  by that commit: Go is set up and `go install` run ONLY on a cache miss. An
-  interim until the ltk Rust port ships prebuilt.
+  ltk (the Rust port, ctxloom/llm-tool-killer's `ltk` binary crate), built with
+  `cargo install --locked --git` at a pinned commit and cached by that commit:
+  the toolchain is installed and cargo run ONLY on a cache miss. Needs git
+  and rustup on PATH (any GitHub-hosted runner). Reads `schema_version: 1`
+  configs; the Go ltk's legacy `llm-tool-killer.yaml`, `.llm-tool-killer.yaml`
+  and `.config/llm-tool-killer.yaml` names are not read.
 inputs:
   rev:
-    description: The full commit of github.com/ctxloom/ctxloom whose cmd/ltk to install.
-    default: f36e8dfb21e4f0179a86acc36f39939320f7fff9
-  go-version:
-    description: The Go toolchain for a cache miss.
-    default: "1.26.9"
+    description: The full commit of the ltk repository to install.
+    default: 18a2433931f91faa9d71c7848ed671b17f7f18fe
+  repo:
+    description: The ltk repository's https URL (public).
+    default: https://github.com/ctxloom/llm-tool-killer
+  toolchain:
+    description: >
+      The Rust toolchain for a cache miss: the `channel` of the ltk repository's
+      rust-toolchain.toml at `rev` (its rust-version is 1.96).
+    default: "1.96.1"
 runs:
   using: composite
   steps:
@@ -26,19 +34,19 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.place.outputs.dir }}
-        key: ltk-${{ runner.os }}-${{ runner.arch }}-${{ inputs.rev }}-go${{ inputs.go-version }}
+        key: ltk-rust-${{ runner.os }}-${{ runner.arch }}-${{ inputs.rev }}-rust${{ inputs.toolchain }}
     - if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-      with:
-        go-version: ${{ inputs.go-version }}
-        cache: false
-    - if: steps.cache.outputs.cache-hit != 'true'
-      name: go install ltk (a cache miss)
+      name: cargo install ltk (a cache miss)
       shell: bash
       env:
-        GOBIN: ${{ steps.place.outputs.dir }}
+        REPO: ${{ inputs.repo }}
         REV: ${{ inputs.rev }}
-      run: go install "github.com/ctxloom/ctxloom/cmd/ltk@$REV"
+        TOOLCHAIN: ${{ inputs.toolchain }}
+        DIR: ${{ steps.place.outputs.dir }}
+      run: |
+        set -euo pipefail
+        rustup toolchain install "$TOOLCHAIN" --profile minimal
+        cargo "+$TOOLCHAIN" install --locked --git "$REPO" --rev "$REV" --root "$DIR" ltk
     - name: ltk on PATH
       shell: bash
       env:
@@ -46,5 +54,5 @@ runs:
         HIT: ${{ steps.cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
-        echo "$DIR" >> "$GITHUB_PATH"
-        echo "ltk from ${HIT:+the cache}${HIT:-go install}: $("$DIR/ltk" --version)"
+        echo "$DIR/bin" >> "$GITHUB_PATH"
+        echo "ltk from ${HIT:+the cache}${HIT:-cargo install}: $("$DIR/bin/ltk" --version)"
