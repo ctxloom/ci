@@ -11,7 +11,11 @@
 # file with sha256sum, else `shasum -a 256`; with neither it REFUSES, never
 # skips. It installs the binary as ~/.local/lib/<bin>/<bin> (beside it, then
 # renamed over it, so a running copy keeps its file) and a wrapper
-# ~/.local/bin/<bin> that execs it. On macOS it clears com.apple.quarantine
+# ~/.local/bin/<bin> that execs it. An archive that carries a nats-server
+# (a release built with the nats-server pin) has it placed beside the binary,
+# as ~/.local/lib/<bin>/nats-server with nats-server.LICENSE and
+# nats-server.NOTICES (Apache-2.0 section 4); one without its two notice files
+# is refused, installing nothing. On macOS it clears com.apple.quarantine
 # from the archive and the installed files (an absent attribute is fine).
 #
 # Environment (each overrides the default; the flags override these):
@@ -133,6 +137,15 @@ mkdir "$work/x"
 tar -xzf "$work/$archive" -C "$work/x"
 [ -f "$work/x/$bin" ] || fail "$archive holds no $bin"
 [ -x "$work/x/$bin" ] || fail "$archive's $bin is not executable"
+# A nats-server in the archive travels with its licence and notices.
+nats=
+if [ -e "$work/x/nats-server" ]; then
+    nats=yes
+    [ -x "$work/x/nats-server" ] || fail "$archive's nats-server is not executable"
+    for notice in LICENSE NOTICES; do
+        [ -s "$work/x/nats-server.$notice" ] || fail "$archive holds nats-server but no nats-server.$notice: nothing is installed"
+    done
+fi
 
 lib="$HOME/.local/lib/$bin"
 program="$lib/$bin"
@@ -142,6 +155,18 @@ cp "$work/x/$bin" "$program.new"
 chmod 0755 "$program.new"
 mv -f "$program.new" "$program"
 say "installed $program"
+if [ -n "$nats" ]; then
+    # The notices first, so a nats-server is never installed without them.
+    for notice in LICENSE NOTICES; do
+        cp "$work/x/nats-server.$notice" "$lib/nats-server.$notice.new"
+        chmod 0644 "$lib/nats-server.$notice.new"
+        mv -f "$lib/nats-server.$notice.new" "$lib/nats-server.$notice"
+    done
+    cp "$work/x/nats-server" "$lib/nats-server.new"
+    chmod 0755 "$lib/nats-server.new"
+    mv -f "$lib/nats-server.new" "$lib/nats-server"
+    say "installed $lib/nats-server (with nats-server.LICENSE, nats-server.NOTICES)"
+fi
 
 {
     echo '#!/bin/sh'
@@ -161,6 +186,7 @@ chmod 0755 "$wrapper.new"
 mv -f "$wrapper.new" "$wrapper"
 say "wrote $wrapper"
 unquarantine "$program" "$wrapper"
+[ -z "$nats" ] || unquarantine "$lib/nats-server"
 
 case ":${PATH:-}:" in
     *":$HOME/.local/bin:"*) ;;

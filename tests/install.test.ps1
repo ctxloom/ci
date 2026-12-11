@@ -21,8 +21,20 @@ Copy-Item (Join-Path $rel $archive) (Join-Path $rel 'demo-0.1.0+abc1234-linux-x8
 New-Item -ItemType Directory -Force -Path (Join-Path $work 'stage-purge') | Out-Null
 Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $work 'stage-purge\demo-purge.exe')
 Compress-Archive -Path (Join-Path $work 'stage-purge\demo-purge.exe') -DestinationPath (Join-Path $rel 'demo-purge-0.1.0+abc1234-windows-x86_64.zip')
+# A release built with the nats-server pin: `natsdemo` holds nats-server.exe
+# with its licence and notices, `nonotice` holds it without the notices.
+foreach ($b in 'natsdemo', 'nonotice') {
+    $st = Join-Path $work "stage-$b"
+    New-Item -ItemType Directory -Force -Path $st | Out-Null
+    Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $st "$b.exe")
+    Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $st 'nats-server.exe')
+    Set-Content -LiteralPath (Join-Path $st 'nats-server.LICENSE') -Value 'the licence'
+    if ($b -eq 'natsdemo') { Set-Content -LiteralPath (Join-Path $st 'nats-server.NOTICES') -Value 'the notices' }
+    else { Set-Content -LiteralPath (Join-Path $st 'nats-server.NOTICES') -Value '' -NoNewline }
+    Compress-Archive -Path (Join-Path $st '*') -DestinationPath (Join-Path $rel "$b-0.1.0+abc1234-windows-x86_64.zip")
+}
 function Write-Sums {
-    $lines = Get-ChildItem -LiteralPath $rel -Filter 'demo-*' | ForEach-Object {
+    $lines = Get-ChildItem -LiteralPath $rel -File | Where-Object { $_.Name -match '^(demo|natsdemo|nonotice)-' } | ForEach-Object {
         '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name
     }
     [IO.File]::WriteAllText((Join-Path $rel 'SHA256SUMS'), (($lines -join "`n") + "`n"))
@@ -80,6 +92,27 @@ try {
     if (@($userPath -split ';' | Where-Object { $_ -ieq $dir }).Count -ne 1) { throw "reinstall: $dir is on the user's Path more than once" }
     if (@(Get-ChildItem -LiteralPath $dir).Count -ne 1) { throw "reinstall: left files beside the exe" }
     'ok reinstall, the Path added to once'
+
+    # An archive carrying nats-server.exe has it placed beside the exe with its
+    # licence and notices; without the notices it is refused, installing nothing.
+    $natsData = Join-Path $work 'appdata-nats'
+    $r = Invoke-Installer $natsData @('-Repo', 'ctxloom/demo', '-Bin', 'natsdemo')
+    if ($r.Code -ne 0) { throw "nats: exit $($r.Code): $($r.Out)" }
+    $natsDir = Join-Path $natsData 'Programs\natsdemo'
+    foreach ($f in 'natsdemo.exe', 'nats-server.exe', 'nats-server.LICENSE', 'nats-server.NOTICES') {
+        if (-not (Test-Path -LiteralPath (Join-Path $natsDir $f))) { throw "nats: no $f in $natsDir" }
+    }
+    if (@(Get-ChildItem -LiteralPath $natsDir).Count -ne 4) { throw "nats: unexpected files: $((Get-ChildItem -LiteralPath $natsDir).Name -join ' ')" }
+    $r = Invoke-Installer $natsData @('-Repo', 'ctxloom/demo', '-Bin', 'natsdemo')
+    if ($r.Code -ne 0) { throw "nats reinstall: exit $($r.Code): $($r.Out)" }
+    if (@(Get-ChildItem -LiteralPath $natsDir).Count -ne 4) { throw 'nats reinstall: left files' }
+    'ok nats-server, its licence and notices placed beside the exe'
+    $noticeData = Join-Path $work 'appdata-nonotice'
+    $r = Invoke-Installer $noticeData @('-Repo', 'ctxloom/demo', '-Bin', 'nonotice')
+    if ($r.Code -eq 0) { throw "nats-no-notices: installed: $($r.Out)" }
+    if ($r.Out -notmatch 'nats-server\.NOTICES') { throw "nats-no-notices: no message: $($r.Out)" }
+    if (Test-Path -LiteralPath (Join-Path $noticeData 'Programs\nonotice')) { throw 'nats-no-notices: installed something' }
+    'ok nats-server without its notices refused'
 
     $good = Join-Path $work 'good.zip'
     Copy-Item (Join-Path $rel $archive) $good
